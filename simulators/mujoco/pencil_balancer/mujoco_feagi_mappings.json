@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "joints": {
+    "motor_left": "left_base_motor",
+    "motor_right": "right_base_motor",
+    "elbow_left": "left_elbow_passive",
+    "elbow_right": "right_elbow_passive",
+    "carriage_x": "cup_position_x",
+    "carriage_y": "cup_position_y",
+    "pencil_tilt_x": "pencil_tilt_roll",
+    "pencil_tilt_y": "pencil_tilt_pitch"
+  },
+  "actuators": {
+    "motor_left": "left_base_motor",
+    "motor_right": "right_base_motor"
+  },
+  "sensors": {
+    "motor_left_pos": "servo_encoder_position_left_base_motor",
+    "motor_right_pos": "servo_encoder_position_right_base_motor",
+    "motor_left_vel": "joint_velocity_left_base_motor",
+    "motor_right_vel": "joint_velocity_right_base_motor",
+    "cup_pos": "cup_position",
+    "pencil_tilt_x": "pencil_tilt_roll",
+    "pencil_tilt_y": "pencil_tilt_pitch"
+  },
+  "source_entities": {},
+  "vision_camera_overrides": [
+    "cam_left",
+    "cam_right"
+  ]
+}

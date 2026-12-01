@@ -1,0 +1,170 @@
+<mujoco model="pencil_balancer_cad">
+	<!--
+	5-bar pencil balancer — geometry from the real lab rig's CAD (Onshape
+	"5 Bar Mechanism - Encoder Version"): balance plate 250 mm, proximal link
+	182 mm, distal link 154 mm, base-motor spacing 46 mm, pencil 270 x 8 mm,
+	aluminium links.
+
+	Two base motors (with encoders) drive a planar five-bar whose tip carries a
+	cup; a pencil stands in the cup on a 2-axis pivot. Two cameras about 90
+	degrees apart face the pencil in front of white backdrops; they stand in for
+	the lab's two event cameras.
+
+	Sensors match the lab: motor encoders and the two cameras only. The lab rig
+	has no IMU, so the pencil carries no gyro/accelerometer here either and a
+	brain trained in sim cannot come to depend on one. pencil_tilt_x/_y are
+	ground truth for scoring and reward only, not brain inputs. Key light casts
+	no shadows: shadow-map aliasing on the backdrops would flicker under motion
+	and read as spurious events.
+
+	Units: metres, kilograms, radians. Board frame: +y points to the motor end,
+	z is up, board top at z = 0.06. Both distal links are pinned to "carriage"
+	with equality/connect; the carriage slides in x/y so the pencil pivot stays
+	world-aligned and pencil_tilt_x / pencil_tilt_y read roll / pitch from
+	vertical. qpos = 0 is the closed loop with the cup at (0, -0.14, 0.091).
+
+	Everything sits under body "rig" so the FEAGI MuJoCo controller finds one
+	robot root and registers both fixed cameras as vision sensors.
+	-->
+	<compiler angle="radian" autolimits="true"/>
+	<option timestep="0.002" integrator="implicitfast" gravity="0 0 -9.81"/>
+
+	<visual>
+		<global offwidth="640" offheight="480"/>
+		<quality shadowsize="2048"/>
+	</visual>
+
+	<default>
+		<geom contype="0" conaffinity="0" friction="0.8 0.02 0.001"/>
+		<default class="link">
+			<geom type="capsule" size="0.008" rgba="0.30 0.45 0.75 1" mass="0.05"/>
+			<joint type="hinge" axis="0 0 1" damping="0.01"/>
+		</default>
+		<default class="motor">
+			<joint type="hinge" axis="0 0 1" damping="0.05" armature="0.0008" range="-1.2 1.2"/>
+			<position kp="18" kv="0.6" ctrlrange="-1.2 1.2" forcerange="-12 12"/>
+		</default>
+		<default class="static">
+			<geom contype="1" conaffinity="1"/>
+		</default>
+	</default>
+
+	<asset>
+		<texture name="table_holes" type="2d" builtin="checker" width="256" height="256" rgb1="0.72 0.73 0.75" rgb2="0.68 0.69 0.71" mark="random" random="0.004" markrgb="0.2 0.2 0.2"/>
+		<material name="optical_table" texture="table_holes" texrepeat="12 12" reflectance="0.15"/>
+		<texture name="board_grid" type="2d" builtin="checker" width="512" height="512" rgb1="0.95 0.95 0.93" rgb2="0.92 0.92 0.9" mark="edge" markrgb="0.7 0.75 0.85"/>
+		<material name="board" texture="board_grid" texrepeat="10 8"/>
+		<material name="backdrop" rgba="0.97 0.97 0.97 1"/>
+		<material name="cardboard" rgba="0.72 0.55 0.36 1"/>
+		<material name="pencil" rgba="0.95 0.8 0.2 1"/>
+	</asset>
+
+	<worldbody>
+		<light name="key" pos="0 -0.6 1.2" dir="0 0.4 -1" diffuse="0.8 0.8 0.8" castshadow="false"/>
+		<light name="fill" pos="0 0.6 1.0" dir="0 -0.4 -1" diffuse="0.3 0.3 0.3" castshadow="false"/>
+
+		<!-- Optical table and raised board on standoffs (board top at z = 0.06) -->
+		<geom name="table" class="static" type="plane" size="1 1 0.01" material="optical_table"/>
+		<geom name="board" class="static" type="box" pos="0 0 0.05" size="0.25 0.21 0.01" material="board"/>
+
+		<!-- White backdrops, square to each camera's line of sight, behind the pencil -->
+		<geom name="backdrop_for_cam_right_box" class="static" type="box" pos="-0.33 0.20 0.33" euler="0 0 0.785" size="0.26 0.03 0.33" material="cardboard"/>
+		<geom name="backdrop_for_cam_right" class="static" type="box" pos="-0.305 0.18 0.33" euler="0 0 0.785" size="0.25 0.001 0.32" material="backdrop"/>
+		<geom name="backdrop_for_cam_left_box" class="static" type="box" pos="0.33 0.20 0.33" euler="0 0 -0.785" size="0.26 0.03 0.33" material="cardboard"/>
+		<geom name="backdrop_for_cam_left" class="static" type="box" pos="0.305 0.18 0.33" euler="0 0 -0.785" size="0.25 0.001 0.32" material="backdrop"/>
+
+		<!-- Scene camera for people; not registered with FEAGI -->
+		<body name="camera_target" pos="0 -0.14 0.2"/>
+		<camera name="overview" mode="targetbody" target="camera_target" pos="0.55 -0.75 0.55" fovy="45"/>
+
+		<body name="rig">
+			<!-- Event cameras at the front corners, ~90 degrees apart, facing the pencil.
+			     Level (no pitch or roll), as on the lab rig. Lens height 0.24 m (pencil
+			     mid-height) and fovy 40 are estimates chosen so the whole pencil and cup
+			     are in frame; change the mount z / fovy if measured values are available. -->
+			<body name="camera_left_mount" pos="-0.38 -0.5 0.24">
+				<geom type="box" size="0.03 0.03 0.04" rgba="0.05 0.05 0.05 1"/>
+				<geom name="camera_left_post" type="cylinder" fromto="0 0 -0.04  0 0 -0.24" size="0.006" rgba="0.2 0.2 0.2 1"/>
+				<camera name="cam_left" mode="fixed" pos="0.0508 0.0481 0" xyaxes="0.6877 -0.7260 0 0 0 1" fovy="40"/>
+			</body>
+			<body name="camera_right_mount" pos="0.38 -0.5 0.24">
+				<geom type="box" size="0.03 0.03 0.04" rgba="0.05 0.05 0.05 1"/>
+				<geom name="camera_right_post" type="cylinder" fromto="0 0 -0.04  0 0 -0.24" size="0.006" rgba="0.2 0.2 0.2 1"/>
+				<camera name="cam_right" mode="fixed" pos="-0.0508 0.0481 0" xyaxes="0.6877 0.7260 0 0 0 1" fovy="40"/>
+			</body>
+
+			<!-- Motor housings at the back of the board (base spacing 46 mm) -->
+			<geom name="motor_left_housing" type="cylinder" pos="-0.023 0.12 0.07" size="0.018 0.012" rgba="0.15 0.15 0.15 1"/>
+			<geom name="motor_right_housing" type="cylinder" pos="0.023 0.12 0.07" size="0.018 0.012" rgba="0.15 0.15 0.15 1"/>
+
+			<!-- Left chain: motor -> proximal (182 mm) -> distal (154 mm), tip pinned to carriage.
+			     Aluminium: proximal ~58 g, distal ~50 g. -->
+			<body name="proximal_left" pos="-0.023 0.12 0.085" childclass="link">
+				<joint name="motor_left" class="motor"/>
+				<geom name="proximal_left" fromto="0 0 0  -0.0913828 -0.1572198 0" mass="0.058"/>
+				<body name="distal_left" pos="-0.0913828 -0.1572198 0.006">
+					<joint name="elbow_left"/>
+					<geom name="distal_left" fromto="0 0 0  0.1143828 -0.1027802 0" rgba="0.85 0.4 0.35 1" mass="0.050"/>
+				</body>
+			</body>
+
+			<!-- Right chain, mirror of the left -->
+			<body name="proximal_right" pos="0.023 0.12 0.085" childclass="link">
+				<joint name="motor_right" class="motor"/>
+				<geom name="proximal_right" fromto="0 0 0  0.0913828 -0.1572198 0" mass="0.058"/>
+				<body name="distal_right" pos="0.0913828 -0.1572198 0.006">
+					<joint name="elbow_right"/>
+					<geom name="distal_right" fromto="0 0 0  -0.1143828 -0.1027802 0" rgba="0.85 0.4 0.35 1" mass="0.050"/>
+				</body>
+			</body>
+
+			<!-- Cup carriage at the shared tip of both distal links -->
+			<body name="carriage" pos="0 -0.14 0.091">
+				<joint name="carriage_x" type="slide" axis="1 0 0" range="-0.2 0.2" damping="0.001"/>
+				<joint name="carriage_y" type="slide" axis="0 1 0" range="-0.15 0.25" damping="0.001"/>
+				<geom name="cup" type="cylinder" size="0.013 0.008" rgba="0.75 0.75 0.78 1" mass="0.05"/>
+
+				<!-- Pencil on a 2-axis pivot in the cup. Real CAD: length 270 mm, diameter 8 mm.
+				     Default pose tilted ~2 degrees so gravity starts the fall; joint ref equals
+				     that tilt so the tilt joints read the angle from vertical. -->
+				<body name="pencil" pos="0 0 0.008" euler="0.03 -0.02 0">
+					<joint name="pencil_tilt_x" type="hinge" axis="1 0 0" ref="0.03" range="-1.4 1.4" damping="0.00002" armature="0.00001"/>
+					<joint name="pencil_tilt_y" type="hinge" axis="0 1 0" ref="-0.02" range="-1.4 1.4" damping="0.00002" armature="0.00001"/>
+					<geom name="pencil" type="capsule" fromto="0 0 0.004  0 0 0.274" size="0.004" material="pencil" mass="0.01" contype="1" conaffinity="1"/>
+					<site name="pencil_tip" pos="0 0 0.278" size="0.004" rgba="1 0 0 0.6" group="4"/>
+					<body name="pencil_top" pos="0 0 0.278"/>
+				</body>
+			</body>
+		</body>
+	</worldbody>
+
+	<!-- Close the five-bar: pin each distal tip to the carriage -->
+	<equality>
+		<connect name="close_left" body1="distal_left" body2="carriage" anchor="0.1143828 -0.1027802 0" solref="0.005 1" solimp="0.95 0.99 0.001"/>
+		<connect name="close_right" body1="distal_right" body2="carriage" anchor="-0.1143828 -0.1027802 0" solref="0.005 1" solimp="0.95 0.99 0.001"/>
+	</equality>
+
+	<contact>
+		<exclude body1="carriage" body2="pencil"/>
+	</contact>
+
+	<actuator>
+		<position name="motor_left" joint="motor_left" class="motor"/>
+		<position name="motor_right" joint="motor_right" class="motor"/>
+	</actuator>
+
+	<sensor>
+		<jointpos name="motor_left_pos" joint="motor_left"/>
+		<jointpos name="motor_right_pos" joint="motor_right"/>
+		<jointvel name="motor_left_vel" joint="motor_left"/>
+		<jointvel name="motor_right_vel" joint="motor_right"/>
+		<framepos name="cup_pos" objtype="body" objname="carriage"/>
+		<!-- Pencil pose: ground truth for scoring; the cameras are the intended sensors -->
+		<jointpos name="pencil_tilt_x" joint="pencil_tilt_x"/>
+		<jointpos name="pencil_tilt_y" joint="pencil_tilt_y"/>
+	</sensor>
+
+	<keyframe>
+		<key name="home" qpos="0 0 0 0 0 0 0.03 -0.02"/>
+	</keyframe>
+</mujoco>
